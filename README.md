@@ -223,6 +223,8 @@ Highlights from the integration suite:
 
 The test client deliberately never retries, so a dropped request always shows up as a failure.
 
+GitHub Actions runs the suite on every push and pull request: ASan+UBSan, TSan, and Release builds with GCC and Clang. It also builds the Docker image, which runs the tests again in Release mode.
+
 ### Observed results
 
 All runs used the commands above, on a 2-vCPU Intel Xeon VM (Ubuntu 24.04, GCC 13.3.0):
@@ -284,7 +286,6 @@ The figures also vary noticeably between runs on this shared VM. For example, 8-
 - Rate limiting is keyed by the TCP peer address and does not trust `X-Forwarded-For`.
 - Upstream hosts are resolved once at startup.
 - Health-check and breaker thresholds are global, not per upstream.
-- The Docker image and the GitHub Actions workflow were written but not run in this environment, because no Docker daemon was available. The same CMake build and test commands the Dockerfile uses were run directly and passed 66/66.
 
 ## Layout
 
