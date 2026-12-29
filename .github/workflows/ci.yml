@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: asan-ubsan (gcc)
+            cxx: g++
+            flags: -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+          - name: tsan (gcc)
+            cxx: g++
+            flags: -DCMAKE_BUILD_TYPE=Debug -DENABLE_TSAN=ON
+          - name: release -O3 (gcc)
+            cxx: g++
+            flags: -DCMAKE_BUILD_TYPE=Release
+            bench: true
+          - name: release -O3 (clang)
+            cxx: clang++
+            flags: -DCMAKE_BUILD_TYPE=Release
+    env:
+      CXX: ${{ matrix.cxx }}
+      ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      # Recent runner kernels use 32 bits of mmap ASLR entropy, which older
+      # TSan runtimes cannot handle ("unexpected memory mapping").
+      - name: Reduce ASLR entropy for TSan
+        if: contains(matrix.flags, 'ENABLE_TSAN')
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja ${{ matrix.flags }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Benchmark (smoke)
+        if: matrix.bench
+        run: ./build/load_bench --clients 1,4 --duration-ms 1000 --warmup-ms 200 --markdown
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (runs the test suite inside)
+        run: docker build -t sentinel-proxy .
